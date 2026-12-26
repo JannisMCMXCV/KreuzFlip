@@ -51,4 +51,12 @@ Open `KreuzFlip.xcodeproj` in Xcode 27.3 or later and run on a device with iOS 2
 
 ## Status
 
-Prototype. Ads and in-app purchases are only simulated, and the leaderboard is local.
+Prototype. Ads and in-app purchases are only simulated. Game Center is implemented but switched off.
+
+## Enabling Game Center
+
+1. In Xcode, select the paid developer team and add the **Game Center** capability.
+2. In App Store Connect, create the app and the leaderboards listed in `docs/leaderboards.csv`.
+3. Set `GameCenter.enabled` to `true`.
+
+Level leaderboards sort ascending (lower is better). Their score packs moves, cross flips and seconds into one integer: `moves * 1e9 + crosses * 1e6 + seconds`. `kf.6x6.solved` sorts descending.

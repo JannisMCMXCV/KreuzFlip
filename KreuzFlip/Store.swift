@@ -163,6 +163,30 @@ final class GameStore {
     func markDone() {
         update { $0.done = true }
         save()
+        syncScores()
+    }
+
+    // MARK: - Game Center
+
+    /// Sends every solved level that has not arrived yet, e.g. after playing offline.
+    func syncScores() {
+        guard GameCenter.shared.isSignedIn else { return }
+        Task {
+            let sent = Set(data.submitted ?? [])
+            for (id, game) in data.games where game.done && !sent.contains(id) {
+                let endless = id.hasPrefix("v\(Levels.version)-6-")
+                let board = endless ? GameCenter.endlessBoard : GameCenter.board(for: id)
+                let score = endless ? solvedEndless : GameCenter.score(for: game)
+                if await GameCenter.shared.submit(score, to: board) {
+                    data.submitted = (data.submitted ?? []) + [id]
+                    save()
+                }
+            }
+        }
+    }
+
+    private var solvedEndless: Int {
+        data.games.filter { $0.key.hasPrefix("v\(Levels.version)-6-") && $0.value.done }.count
     }
 
     // MARK: - Time and refill

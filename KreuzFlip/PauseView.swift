@@ -3,6 +3,7 @@ import SwiftUI
 struct PauseView: View {
     let store: GameStore
     let theme: Theme
+    @State private var online: [GameCenter.Row] = []
 
     var body: some View {
         ZStack {
@@ -69,24 +70,38 @@ struct PauseView: View {
 
     private var leaderboard: some View {
         let game = store.game
+        let levelID = store.level.id
         return VStack(alignment: .leading, spacing: 8) {
             Text("\(store.label(store.data.current)) · Leaderboard").font(.headline)
-            row("Name", "✚", "Moves", "Time").font(.caption).foregroundStyle(theme.secondary)
-            if game.done {
-                row("You", "\(game.used)", "\(game.moves)", formatTime(game.seconds))
-                    .fontWeight(.semibold)
-                    .background(theme.highlight, in: RoundedRectangle(cornerRadius: 12))
-            } else {
+            row("Name", "Moves", "✚", "Time").font(.caption).foregroundStyle(theme.secondary)
+            ForEach(online) { entry in
+                highlighted(row("\(entry.rank). \(entry.name)", "\(entry.moves)", "\(entry.crosses)",
+                                formatTime(Double(entry.seconds))), entry.isMe)
+            }
+            // Your own result shows at once, even before (or without) Game Center.
+            if game.done && !online.contains(where: \.isMe) {
+                highlighted(row("You", "\(game.moves)", "\(game.used)", formatTime(game.seconds)), true)
+            } else if online.isEmpty {
                 row("–", "", "", "").foregroundStyle(theme.secondary)
             }
         }
+        .task(id: "\(levelID) \(game.done) \(GameCenter.shared.isSignedIn)") {
+            online = []
+            online = await GameCenter.shared.rows(for: levelID)
+        }
     }
 
-    private func row(_ name: String, _ cross: String, _ moves: String, _ time: String) -> some View {
+    private func highlighted(_ content: some View, _ on: Bool) -> some View {
+        content
+            .fontWeight(on ? .semibold : .regular)
+            .background(on ? theme.highlight : .clear, in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func row(_ name: String, _ moves: String, _ cross: String, _ time: String) -> some View {
         HStack {
-            Text(name).frame(maxWidth: .infinity, alignment: .leading)
-            Text(cross).frame(width: 40, alignment: .trailing)
+            Text(name).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             Text(moves).frame(width: 52, alignment: .trailing)
+            Text(cross).frame(width: 40, alignment: .trailing)
             Text(time).frame(width: 56, alignment: .trailing)
         }
         .monospacedDigit()

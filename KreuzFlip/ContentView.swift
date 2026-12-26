@@ -33,6 +33,7 @@ struct ContentView: View {
                 last = now
             }
         }
+        .task { GameCenter.shared.start { store.syncScores() } }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background {
                 store.paused = true

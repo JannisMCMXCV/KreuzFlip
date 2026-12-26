@@ -31,6 +31,7 @@ struct SaveData: Codable {
     var fidgetSize = 4
     var fidgetCells: [Int] = []
     var levelSet: Int?
+    var submitted: [String]?  // level ids whose score has reached Game Center
 }
 
 enum Rules {
