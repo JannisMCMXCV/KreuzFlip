@@ -28,6 +28,7 @@ struct SaveData: Codable {
     var theme: Int?
     var declinedAd = false
     var muteUntil: Date?
+    var fidget: Bool?         // was Fidget mode open last?
     var fidgetSize = 4
     var fidgetCells: [Int] = []
     var levelSet: Int?

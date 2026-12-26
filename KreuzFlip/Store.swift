@@ -31,7 +31,9 @@ final class GameStore {
             data = SaveData()
         }
         buildLevels()
+        let fidget = data.fidget == true      // load() resets it
         load(data.current)
+        if fidget { startFidget() }
     }
 
     private func buildLevels() {
@@ -88,6 +90,7 @@ final class GameStore {
         data.current = max(0, index)
         if data.games[level.id] == nil { data.games[level.id] = Rules.newGame(level) }
         isFidget = false
+        data.fidget = false
         refill()
         boardID += 1
         save()
@@ -97,6 +100,7 @@ final class GameStore {
 
     func startFidget() {
         isFidget = true
+        data.fidget = true
         setFidgetSize(data.fidgetSize)
     }
 
