@@ -6,9 +6,39 @@ enum Levels {
     static let version = 2
     private static let sizes = [(n: 2, count: 8), (n: 3, count: 16), (n: 4, count: 32), (n: 5, count: 64)]
     static let fixedCount = 120
+    static let cleanupCount = 112
 
     static func fixed() -> [Level] {
-        var list = small()
+        small() + large(seeds: 0)
+    }
+
+    /// Cleanup: from a messy board to all black, with its own puzzles from 3×3 up
+    /// (2×2 would get dull quickly).
+    static func cleanup() -> [Level] {
+        large(seeds: 500_000).map(cleaned)
+    }
+
+    static func endlessCleanup(_ k: Int) -> Level {
+        cleaned(endless(k, seeds: 500_000))
+    }
+
+    /// The same puzzle for everyone on the same calendar day, without a server.
+    static func daily(_ date: Date = Date()) -> Level {
+        let parts = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: date)
+        let key = parts.year! * 10_000 + parts.month! * 100 + parts.day!
+        var random = Seeded(seed: UInt64(key))
+        return make(n: 5, id: "daily-\(key)", seed: UInt64(key), par: 3 + random.below(3),
+                    crosses: nil, avoid: [])
+    }
+
+    /// Inverting every tile keeps the number of cross flips needed.
+    private static func cleaned(_ level: Level) -> Level {
+        Level(n: level.n, id: "c-" + level.id, crossOnly: level.crossOnly,
+              start: level.target.map { $0 ^ 1 }, target: [Int](repeating: 1, count: level.n * level.n))
+    }
+
+    private static func large(seeds: Int) -> [Level] {
+        var list: [Level] = []
         for (n, count) in sizes where n > 2 {
             var used: Set<[Int]> = []
             for i in 0..<count {
@@ -19,7 +49,7 @@ enum Levels {
                 default: par = 3 + i * 4 / count     // 3...6
                 }
                 let crosses = (i + 1) % 5 == 0 ? 2 + i * 3 / count : nil
-                let level = make(n: n, id: "v2-\(n)-\(i)", seed: UInt64(n * 10_000 + i),
+                let level = make(n: n, id: "v2-\(n)-\(i)", seed: UInt64(seeds + n * 10_000 + i),
                                  par: par, crosses: crosses, avoid: used)
                 used.insert(level.target)
                 list.append(level)
@@ -29,8 +59,8 @@ enum Levels {
     }
 
     /// Level k (from 0) in the open-ended 6×6 range; par rises by one every 20 levels.
-    static func endless(_ k: Int) -> Level {
-        make(n: 6, id: "v2-6-\(k)", seed: UInt64(60_000 + k), par: min(9, 4 + k / 20),
+    static func endless(_ k: Int, seeds: Int = 0) -> Level {
+        make(n: 6, id: "v2-6-\(k)", seed: UInt64(seeds + 60_000 + k), par: min(9, 4 + k / 20),
              crosses: (k + 1) % 5 == 0 ? min(6, 3 + k / 40) : nil, avoid: [])
     }
 

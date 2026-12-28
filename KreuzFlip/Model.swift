@@ -20,6 +20,10 @@ struct Game: Codable {
     var done = false
 }
 
+enum Mode: String, Codable {
+    case levels, daily, cleanup
+}
+
 struct SaveData: Codable {
     var current = 0
     var order: [Int] = []
@@ -32,6 +36,8 @@ struct SaveData: Codable {
     var fidgetSize = 4
     var fidgetCells: [Int] = []
     var levelSet: Int?
+    var mode: Mode?
+    var cleanupCurrent: Int?
     var submitted: [String]?  // level ids whose score has reached Game Center
 }
 

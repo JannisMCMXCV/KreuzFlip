@@ -14,6 +14,8 @@ enum CrossOutcome {
 final class GameStore {
     private(set) var data: SaveData
     private(set) var levels: [Level] = []
+    private(set) var cleanupLevels: [Level] = []
+    private(set) var daily = Levels.daily()
     private(set) var isFidget = false
     /// Changes whenever the board has to be rebuilt.
     private(set) var boardID = 0
@@ -32,25 +34,34 @@ final class GameStore {
         }
         buildLevels()
         let fidget = data.fidget == true      // load() resets it
-        load(data.current)
+        open(mode)
         if fidget { startFidget() }
     }
 
     private func buildLevels() {
         levels = Levels.fixed()
+        cleanupLevels = Levels.cleanup()
         // New level set: progress starts over, purchases and theme are kept.
         if data.levelSet != Levels.version {
             data.current = 0
+            data.cleanupCurrent = nil
             data.games = [:]
             data.levelSet = Levels.version
         }
         extend(to: data.current)
+        extendCleanup(to: data.cleanupCurrent ?? 0)
     }
 
     /// 6×6 has no end: levels are created as they are needed.
     private func extend(to index: Int) {
         while levels.count <= index + 1 {
             levels.append(Levels.endless(levels.count - Levels.fixedCount))
+        }
+    }
+
+    private func extendCleanup(to index: Int) {
+        while cleanupLevels.count <= index + 1 {
+            cleanupLevels.append(Levels.endlessCleanup(cleanupLevels.count - Levels.cleanupCount))
         }
     }
 
@@ -63,7 +74,11 @@ final class GameStore {
 
     // MARK: - Current state
 
-    var level: Level { levels[data.current] }
+    var mode: Mode { data.mode ?? .levels }
+    /// The levels of the current path, and where you are on it.
+    var path: [Level] { mode == .cleanup ? cleanupLevels : levels }
+    var position: Int { mode == .cleanup ? data.cleanupCurrent ?? 0 : data.current }
+    var level: Level { mode == .daily ? daily : path[position] }
     var game: Game { data.games[level.id] ?? Rules.newGame(level) }
     var size: Int { isFidget ? data.fidgetSize : level.n }
     var cells: [Int] { isFidget ? data.fidgetCells : game.cells }
@@ -78,16 +93,27 @@ final class GameStore {
     }
 
     func label(_ index: Int) -> String {
-        let l = levels[index]
-        let position = levels[0...index].filter { $0.n == l.n }.count
+        let l = path[index]
+        let position = path[0...index].filter { $0.n == l.n }.count
         return "\(l.n)×\(l.n) · Level \(position)" + (l.crossOnly ? " ✚" : "")
     }
 
     // MARK: - Levels and Fidget
 
     func load(_ index: Int) {
-        extend(to: max(0, index))
-        data.current = max(0, index)
+        if mode == .cleanup {
+            extendCleanup(to: max(0, index))
+            data.cleanupCurrent = max(0, index)
+        } else {
+            extend(to: max(0, index))
+            data.current = max(0, index)
+        }
+        open(mode == .daily ? .levels : mode)
+    }
+
+    func open(_ mode: Mode) {
+        data.mode = mode
+        if mode == .daily { daily = Levels.daily() }
         if data.games[level.id] == nil { data.games[level.id] = Rules.newGame(level) }
         isFidget = false
         data.fidget = false
@@ -96,7 +122,27 @@ final class GameStore {
         save()
     }
 
-    func next() { load(data.current + 1) }
+    func next() { load(position + 1) }
+
+    /// A new day brings a new daily puzzle.
+    func refreshDaily() {
+        if !isFidget, mode == .daily, daily.id != Levels.daily().id { open(.daily) }
+    }
+
+    /// Text for the result card: no picture, so nothing is given away.
+    var resultTitle: String {
+        switch mode {
+        case .daily: "Daily · " + dailyDate
+        case .cleanup: "Cleanup · " + label(position)
+        case .levels: label(position)
+        }
+    }
+
+    private var dailyDate: String {
+        let key = Int(daily.id.dropFirst("daily-".count)) ?? 0
+        let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+        return "\(months[max(0, key / 100 % 100 - 1)]) \(key % 100), \(key / 10_000)"
+    }
 
     func startFidget() {
         isFidget = true
@@ -177,7 +223,8 @@ final class GameStore {
         guard GameCenter.shared.isSignedIn else { return }
         Task {
             let sent = Set(data.submitted ?? [])
-            for (id, game) in data.games where game.done && !sent.contains(id) {
+            for (id, game) in data.games
+            where id.hasPrefix("v\(Levels.version)-") && game.done && !sent.contains(id) {
                 let endless = id.hasPrefix("v\(Levels.version)-6-")
                 let board = endless ? GameCenter.endlessBoard : GameCenter.board(for: id)
                 let score = endless ? solvedEndless : GameCenter.score(for: game)
@@ -262,12 +309,12 @@ final class GameStore {
 
     func restartLevel() {
         data.games[level.id] = nil
-        load(data.current)
+        open(mode)
     }
 
     func resetAll() {
         data = SaveData()
         buildLevels()
-        load(0)
+        open(.levels)
     }
 }

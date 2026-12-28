@@ -23,11 +23,11 @@ struct PauseView: View {
 
                     themeSwitch
 
-                    modeButton
+                    modeSwitch
 
-                    if !store.isFidget { leaderboard }
+                    if !store.isFidget && store.mode == .levels { leaderboard }
 
-                    playedLevels
+                    if store.mode != .daily { playedLevels }
 
                     #if DEBUG
                     testTools
@@ -56,23 +56,30 @@ struct PauseView: View {
         .controlSize(.large)
     }
 
-    private var modeButton: some View {
-        Button {
-            if store.isFidget { store.load(store.data.current) } else { store.startFidget() }
-            store.paused = false
-        } label: {
-            Text(store.isFidget ? "Level" : "Fidget")
-                .frame(maxWidth: .infinity, minHeight: 50)
-                .soft(theme, Capsule())
+    /// 0 Levels, 1 Daily, 2 Cleanup, 3 Fidget
+    private var modeSwitch: some View {
+        let modes: [Mode] = [.levels, .daily, .cleanup]
+        return Picker("Mode", selection: Binding(
+            get: { store.isFidget ? 3 : modes.firstIndex(of: store.mode) ?? 0 },
+            set: { i in
+                if i == 3 { store.startFidget() } else { store.open(modes[i]) }
+                store.paused = false
+                Haptics.shared.tick()
+            })) {
+            Text("Levels").tag(0)
+            Text("Daily").tag(1)
+            Text("Cleanup").tag(2)
+            Text("Fidget").tag(3)
         }
-        .buttonStyle(.plain)
+        .pickerStyle(.segmented)
+        .controlSize(.large)
     }
 
     private var leaderboard: some View {
         let game = store.game
         let levelID = store.level.id
         return VStack(alignment: .leading, spacing: 8) {
-            Text("\(store.label(store.data.current)) · Leaderboard").font(.headline)
+            Text("\(store.label(store.position)) · Leaderboard").font(.headline)
             row("Name", "Moves", "✚", "Time").font(.caption).foregroundStyle(theme.secondary)
             ForEach(online) { entry in
                 highlighted(row("\(entry.rank). \(entry.name)", "\(entry.moves)", "\(entry.crosses)",
@@ -110,12 +117,12 @@ struct PauseView: View {
     }
 
     @ViewBuilder private var playedLevels: some View {
-        let done = store.levels.indices.filter { store.data.games[store.levels[$0].id]?.done == true }
+        let done = store.path.indices.filter { store.data.games[store.path[$0].id]?.done == true }
         if !done.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Played levels").font(.headline)
                 ForEach(done.reversed(), id: \.self) { i in
-                    if let g = store.data.games[store.levels[i].id] {
+                    if let g = store.data.games[store.path[i].id] {
                         HStack {
                             Text(store.label(i))
                             Spacer()
@@ -133,11 +140,13 @@ struct PauseView: View {
     private var testTools: some View {
         VStack(spacing: 10) {
             Text("Testing only").font(.caption).foregroundStyle(theme.secondary)
-            Menu("Choose level") {
-                ForEach(store.levels.indices, id: \.self) { i in
-                    Button(store.label(i)) {
-                        store.load(i)
-                        store.paused = false
+            if store.mode != .daily {
+                Menu("Choose level") {
+                    ForEach(store.path.indices, id: \.self) { i in
+                        Button(store.label(i)) {
+                            store.load(i)
+                            store.paused = false
+                        }
                     }
                 }
             }

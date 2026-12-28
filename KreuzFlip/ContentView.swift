@@ -38,26 +38,30 @@ struct ContentView: View {
             if phase == .background {
                 store.paused = true
                 store.save()
+            } else if phase == .active {
+                store.refreshDaily()
             }
         }
     }
 
-    /// Floats over the middle of the board once solved, in the system's glass.
-    private var nextButton: some View {
+    /// Float over the middle of the board once solved, in the system's glass.
+    private var solvedButtons: some View {
         let show = !store.isFidget && store.game.done
         return ZStack {
             if show {
-                Button {
-                    store.next()
-                } label: {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 30, weight: .semibold))
-                        .foregroundStyle(theme.text)
-                        .frame(width: 64, height: 64)
+                HStack(spacing: 18) {
+                    ShareButton(title: store.resultTitle, size: store.size, game: store.game, theme: theme)
+                    if store.mode != .daily {
+                        Button {
+                            store.next()
+                        } label: {
+                            glassIcon("chevron.right")
+                        }
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.circle)
+                        .accessibilityLabel("Next level")
+                    }
                 }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
-                .accessibilityLabel("Next level")
                 // Appear only after the win animation has played.
                 .transition(.asymmetric(
                     insertion: .scale(scale: 0.5).combined(with: .opacity)
@@ -66,6 +70,13 @@ struct ContentView: View {
             }
         }
         .animation(.default, value: show)
+    }
+
+    private func glassIcon(_ name: String) -> some View {
+        Image(systemName: name)
+            .font(.system(size: 30, weight: .semibold))
+            .foregroundStyle(theme.text)
+            .frame(width: 64, height: 64)
     }
 
     private func playScreen(_ size: CGSize) -> some View {
@@ -101,7 +112,7 @@ struct ContentView: View {
                 } action: { rect in
                     boardRect = rect
                 }
-                .overlay { nextButton }
+                .overlay { solvedButtons }
             if store.isFidget {
                 Spacer(minLength: 0)
                 HStack(spacing: 14) {
@@ -114,6 +125,7 @@ struct ContentView: View {
                                 Haptics.shared.tick()
                             }
                         }), in: 2...10, step: 1)
+                        .tint(theme.text)
                     Text("\(store.data.fidgetSize)×\(store.data.fidgetSize)")
                         .monospacedDigit()
                         .frame(width: 56, alignment: .trailing)
